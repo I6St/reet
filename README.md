@@ -40,6 +40,26 @@ functions/            构建生成的手写函数副本和 SSR 模块
 
 ## HTMLJ
 
+### 目录、布局与条件
+
+在 `reet.json` 中添加 `"excludeRoutes": ["docs", "standalone/*"]`。`docs` 只排除直属页面，`standalone/*` 包含该目录及所有子目录。路径以 `src/` 为起点。排除目录的静态页面生成到 `out/` 的对应位置；例如 `src/standalone/time.htmlj` 生成 `functions/standalone/time.js`，通过 `/standalone/time` 直接访问。使用 `.` 表示根目录，`*` 表示全部目录。如果根首页独立发布，其他 SPA 页面从 `/reet-spa.html#/` 进入。
+
+同一目录可放一个 `layout.html` 或 `layout.htmlj`，其中写一个 `[[children]]`。同级页面的内容将插入该位置，子目录可使用自己的布局。页面和布局中只要有一个是 HTMLJ，就在服务端渲染；普通 HTML 中的大括号保持原样。
+
+HTMLJ 的条件块支持嵌套。可在 `{#if 条件}` 后连续使用多个 `{:else if 条件}`，只渲染首个命中的分支。最后的 `{:else}` 可省略。
+
+```html
+<main>
+  {#if url.searchParams.has("preview")}
+    [[children]]
+  {:else if url.searchParams.has("draft")}
+    <p>草稿待确认。</p>
+  {:else}
+    <p>预览尚未开启。</p>
+  {/if}
+</main>
+```
+
 例如在 `src/hello.htmlj` 中写入以下内容，访问 `#/hello?name=小明`。
 
 ```html

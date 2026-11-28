@@ -15,8 +15,9 @@ import (
 )
 
 type config struct {
-	Name  string `json:"name"`
-	Title string `json:"title"`
+	Name          string   `json:"name"`
+	Title         string   `json:"title"`
+	ExcludeRoutes []string `json:"excludeRoutes"`
 }
 
 const usage = "reet " + currentVersion + "\nreet init [目录] | build | dev [Wrangler 参数] | deploy [Wrangler 参数] | --version"
@@ -121,7 +122,7 @@ func initialize(dir string, in io.Reader) error {
 	if err != nil {
 		return err
 	}
-	settings, _ := json.MarshalIndent(config{name, title}, "", "  ")
+	settings, _ := json.MarshalIndent(config{Name: name, Title: title, ExcludeRoutes: []string{}}, "", "  ")
 	for _, sub := range []string{"src/functions", "out"} {
 		if err := os.MkdirAll(filepath.Join(root, sub), 0755); err != nil {
 			return err

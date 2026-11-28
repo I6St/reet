@@ -45,6 +45,13 @@ func build(root string) error {
 		}
 	}
 	pages := map[string]page{}
+	directPages := map[string]string{}
+	for _, rule := range cfg.ExcludeRoutes {
+		dir := ruleDir(rule)
+		if rule == "" || !fs.ValidPath(dir) || strings.ContainsAny(dir, "*\\:") || strings.HasPrefix(rule, "/") {
+			return fmt.Errorf("无效的 excludeRoutes 目录：%q", rule)
+		}
+	}
 	src := os.DirFS(filepath.Join(root, "src"))
 	err = fs.WalkDir(src, ".", func(rel string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -65,32 +72,65 @@ func build(root string) error {
 			}
 			dest = filepath.Join(stage, filepath.FromSlash(rel))
 		case ext == ".html" || ext == ".htmlj":
+			if path.Base(rel) == "layout.html" || path.Base(rel) == "layout.htmlj" {
+				return nil
+			}
 			route := "/" + strings.TrimSuffix(rel, path.Ext(rel))
 			if path.Base(route) == "index" {
 				route = path.Dir(route)
 			}
-			if _, exists := pages[route]; exists {
+			direct := excluded(cfg.ExcludeRoutes, path.Dir(rel))
+			if direct && (route == "/reet-ssr" || strings.HasPrefix(route, "/reet-ssr/")) {
+				return fmt.Errorf("直接路由 %s 与 SSR 保留路径冲突", route)
+			}
+			if _, exists := pages[route]; exists && !direct {
 				return fmt.Errorf("路由重复：%s（src/%s）", route, rel)
+			}
+			if direct {
+				if prev, ok := directPages[route]; ok {
+					return fmt.Errorf("直接路由重复：%s 和 %s", prev, rel)
+				}
+				directPages[route] = rel
 			}
 			content, err := fs.ReadFile(src, rel)
 			if err != nil {
 				return err
 			}
-			if ext == ".html" {
-				pages[route] = page{HTML: string(content)}
+			parts, err := pageFragments(src, fragment{string(content), ext == ".htmlj", rel})
+			if err != nil {
+				return err
+			}
+			var markup strings.Builder
+			dynamic := false
+			for _, p := range parts {
+				dynamic = dynamic || p.dynamic
+				markup.WriteString(p.text)
+			}
+			if !dynamic {
+				if direct {
+					return writeOutput(dest, markup.String())
+				}
+				pages[route] = page{HTML: markup.String()}
 				return nil
 			}
-			module, err := compileTemplate(string(content))
+			module, err := compileFragments(parts)
 			if err != nil {
 				return fmt.Errorf("src/%s: %w", rel, err)
 			}
 			endpoint := fmt.Sprintf("/reet-ssr/%x", sha256.Sum256([]byte(route)))
-			pages[route] = page{Endpoint: endpoint}
-			dest = filepath.Join(stage, "functions", filepath.FromSlash(endpoint[1:])+".js")
-			if err = os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
-				return err
+			if direct {
+				base := strings.TrimSuffix(rel, path.Ext(rel))
+				for _, suffix := range []string{".js", ".ts"} {
+					if _, e := fs.Stat(src, "functions/"+base+suffix); e == nil {
+						return fmt.Errorf("src/%s 与手写函数 functions/%s%s 冲突", rel, base, suffix)
+					}
+				}
+				dest = filepath.Join(stage, "functions", filepath.FromSlash(base)+".js")
+			} else {
+				pages[route] = page{Endpoint: endpoint}
+				dest = filepath.Join(stage, "functions", filepath.FromSlash(endpoint[1:])+".js")
 			}
-			return os.WriteFile(dest, []byte(module), 0644)
+			return writeOutput(dest, module)
 		}
 		if err = os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
 			return err
@@ -116,10 +156,17 @@ func build(root string) error {
 	}
 	routes, _ := json.Marshal(pages)
 	shell := `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(cfg.Title) + `</title></head><body><script type="application/json" id="reet-pages">` + string(routes) + `</script><script>` + router + `</script></body></html>`
-	if err = os.WriteFile(filepath.Join(stage, "out", "index.html"), []byte(shell), 0644); err != nil {
+	entry := "index.html"
+	if _, ok := directPages["/"]; ok {
+		entry = "reet-spa.html"
+	}
+	if entry == "reet-spa.html" && directPages["/reet-spa"] != "" {
+		return fmt.Errorf("reet-spa.html 与独立页面冲突")
+	}
+	if err = os.WriteFile(filepath.Join(stage, "out", entry), []byte(shell), 0644); err != nil {
 		return err
 	}
-	if err = writePageRoutes(stage); err != nil {
+	if err = writePageRoutes(stage, entry); err != nil {
 		return err
 	}
 	if err = publish(root, stage); err != nil {
@@ -129,16 +176,20 @@ func build(root string) error {
 	return nil
 }
 
-func writePageRoutes(stage string) error {
+func writePageRoutes(stage, entry string) error {
 	manifest := filepath.Join(stage, "out", "_routes.json")
 	// The asset copy step already installed any user-supplied src/_routes.json.
 	if _, err := os.Stat(manifest); !os.IsNotExist(err) {
 		return err
 	}
+	exclude := `["/", "/index.html"]`
+	if entry != "index.html" {
+		exclude = `["/reet-spa", "/reet-spa.html"]`
+	}
 	return os.WriteFile(manifest, []byte(`{
   "version": 1,
   "include": ["/*"],
-  "exclude": ["/", "/index.html"]
+  "exclude": `+exclude+`
 }
 `), 0644)
 }
