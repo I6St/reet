@@ -1,5 +1,7 @@
 # reet
 
+[文档](https://reect-docs.pages.dev)
+
 用 Go 构建 Cloudflare Pages 站点。静态页面共用一个 HTML 入口，动态页面在 Pages Functions 中按请求渲染。
 
 ## 开始使用
