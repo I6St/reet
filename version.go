@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const currentVersion = "0.3"
+const currentVersion = "0.4"
 const latestURL = "https://reet-cli.pages.dev/latest"
 
 var numericVersion = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}$`)

@@ -4,6 +4,7 @@
   const options = JSON.parse(document.getElementById("reet-transition").textContent);
   let visible;
   let pending;
+  let renderedURL;
 
   function showProgress() {
     const bar = document.createElement("div");
@@ -22,8 +23,7 @@
     frame.title = siteTitle || "页面";
     frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0";
     if (transition) frame.style.visibility = "hidden";
-    if (visible) document.body.append(frame);
-    else document.body.replaceChildren(frame);
+    document.body.append(frame);
     const discard = () => frame.remove();
     signal.addEventListener("abort", discard, {once:true});
     const doc = frame.contentDocument;
@@ -37,7 +37,10 @@
       if (url.origin === location.origin && url.pathname === location.pathname &&
           url.search === location.search && url.hash.startsWith("#/")) {
         event.preventDefault();
-        location.hash = url.hash;
+        if (url.hash !== location.hash) {
+          history.pushState(null, "", url.hash);
+          render();
+        }
       }
     });
     const reveal = () => {
@@ -66,9 +69,13 @@
   }
 
   async function render() {
+    // A history traversal may fire both popstate and hashchange.
+    if (renderedURL === location.href) return;
+    renderedURL = location.href;
     pending?.abort();
     const request = pending = new AbortController();
-    const transition = options?.enabled && visible?.isConnected ? showProgress() : null;
+    if (!visible) document.body.replaceChildren();
+    const transition = options?.enabled ? showProgress() : null;
     if (transition) request.signal.addEventListener("abort", () => transition.remove(), {once:true});
     try {
       const hash = location.hash.slice(1);
@@ -93,6 +100,7 @@
       }
     }
   }
+  window.addEventListener("popstate", render);
   window.addEventListener("hashchange", render);
   render();
 })();
