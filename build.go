@@ -155,7 +155,11 @@ func build(root string) error {
 		return err
 	}
 	routes, _ := json.Marshal(pages)
-	shell := `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(cfg.Title) + `</title></head><body><script type="application/json" id="reet-pages">` + string(routes) + `</script><script>` + router + `</script></body></html>`
+	if opt := cfg.PageTransition; opt != nil && opt.DelayMs != nil && *opt.DelayMs < 0 {
+		return fmt.Errorf("pageTransition.delayMs 必须为非负整数")
+	}
+	options, _ := json.Marshal(cfg.PageTransition)
+	shell := `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(cfg.Title) + `</title></head><body><script type="application/json" id="reet-transition">` + string(options) + `</script><script type="application/json" id="reet-pages">` + string(routes) + `</script><script>` + router + `</script></body></html>`
 	entry := "index.html"
 	if _, ok := directPages["/"]; ok {
 		entry = "reet-spa.html"

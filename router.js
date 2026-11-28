@@ -1,13 +1,31 @@
 (() => {
   const pages = JSON.parse(document.getElementById("reet-pages").textContent);
   const siteTitle = document.title;
+  const options = JSON.parse(document.getElementById("reet-transition").textContent);
+  let visible;
   let pending;
 
-  function mount(markup) {
+  function showProgress() {
+    const bar = document.createElement("div");
+    bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-label", "正在加载页面");
+    bar.style.cssText = "position:fixed;inset:0 0 auto;height:3px;z-index:2147483647;pointer-events:none;transform-origin:left;background-color:#2563eb";
+    if (options.color) bar.style.backgroundColor = options.color;
+    document.body.append(bar);
+    bar.animate([{transform:"scaleX(.05)"}, {transform:"scaleX(.92)"}],
+      {duration:Math.max(options.delayMs ?? 300, 500), easing:"ease-out", fill:"forwards"});
+    return bar;
+  }
+
+  function mount(markup, transition, signal) {
     const frame = document.createElement("iframe");
     frame.title = siteTitle || "页面";
     frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0";
-    document.body.replaceChildren(frame);
+    if (transition) frame.style.visibility = "hidden";
+    if (visible) document.body.append(frame);
+    else document.body.replaceChildren(frame);
+    const discard = () => frame.remove();
+    signal.addEventListener("abort", discard, {once:true});
     const doc = frame.contentDocument;
     doc.open();
     doc.addEventListener("click", event => {
@@ -22,10 +40,27 @@
         location.hash = url.hash;
       }
     });
-    doc.addEventListener("DOMContentLoaded", () => {
+    const reveal = () => {
+      if (signal.aborted) return;
+      signal.removeEventListener("abort", discard);
+      visible?.remove();
+      visible = frame;
+      frame.style.visibility = "";
       document.title = doc.title || siteTitle;
       frame.title = document.title || "页面";
-    }, {once: true});
+      transition?.remove();
+    };
+    if (transition) {
+      frame.contentWindow.addEventListener("load", () => {
+        const timer = setTimeout(reveal, options.delayMs ?? 300);
+        signal.addEventListener("abort", () => clearTimeout(timer), {once:true});
+      }, {once:true});
+    } else {
+      reveal();
+      doc.addEventListener("DOMContentLoaded", () => {
+        if (visible === frame) document.title = frame.title = doc.title || siteTitle;
+      }, {once:true});
+    }
     doc.write("<!doctype html>" + markup);
     doc.close();
   }
@@ -33,6 +68,8 @@
   async function render() {
     pending?.abort();
     const request = pending = new AbortController();
+    const transition = options?.enabled && visible?.isConnected ? showProgress() : null;
+    if (transition) request.signal.addEventListener("abort", () => transition.remove(), {once:true});
     try {
       const hash = location.hash.slice(1);
       const split = hash.indexOf("?");
@@ -46,9 +83,11 @@
         if (!response.ok) throw new Error("页面加载失败（HTTP " + response.status + "）");
         markup = await response.text();
       }
-      if (!request.signal.aborted && hash === location.hash.slice(1)) mount(markup);
+      if (!request.signal.aborted && hash === location.hash.slice(1)) mount(markup, transition, request.signal);
     } catch (error) {
       if (!request.signal.aborted) {
+        request.abort();
+        visible = null;
         document.title = siteTitle;
         document.body.textContent = error.message;
       }

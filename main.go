@@ -15,9 +15,16 @@ import (
 )
 
 type config struct {
-	Name          string   `json:"name"`
-	Title         string   `json:"title"`
-	ExcludeRoutes []string `json:"excludeRoutes"`
+	PageTransition *transitionConfig `json:"pageTransition,omitempty"`
+	Name           string            `json:"name"`
+	Title          string            `json:"title"`
+	ExcludeRoutes  []string          `json:"excludeRoutes"`
+}
+
+type transitionConfig struct {
+	Enabled bool   `json:"enabled"`
+	Color   string `json:"color,omitempty"`
+	DelayMs *int32 `json:"delayMs,omitempty"`
 }
 
 const usage = "reet " + currentVersion + "\nreet init [目录] | build | dev [Wrangler 参数] | deploy [Wrangler 参数] | --version"
