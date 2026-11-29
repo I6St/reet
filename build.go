@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
@@ -23,6 +24,10 @@ type page struct {
 }
 
 func build(root string) error {
+	return buildWithPublisher(root, publish)
+}
+
+func buildWithPublisher(root string, publish func(string, string) error) error {
 	data, err := os.ReadFile(filepath.Join(root, "reet.json"))
 	if err != nil {
 		return err
@@ -154,12 +159,30 @@ func build(root string) error {
 	if err != nil {
 		return err
 	}
-	routes, _ := json.Marshal(pages)
-	if opt := cfg.PageTransition; opt != nil && opt.DelayMs != nil && *opt.DelayMs < 0 {
-		return fmt.Errorf("pageTransition.delayMs 必须为非负整数")
+	moduleDir := filepath.Join(stage, "out", "_reet")
+	if err := os.Mkdir(moduleDir, 0755); err != nil {
+		return fmt.Errorf("生成页面模块目录 _reet: %w", err)
 	}
+	index := make(map[string]string, len(pages))
+	for route, p := range pages {
+		var id [16]byte
+		if _, err := rand.Read(id[:]); err != nil {
+			return err
+		}
+		name := fmt.Sprintf("%x.js", id)
+		payload, _ := json.Marshal(p)
+		if err := os.WriteFile(filepath.Join(moduleDir, name), []byte("export default "+string(payload)+";\n"), 0644); err != nil {
+			return err
+		}
+		index[route] = "./" + name
+	}
+	routes, _ := json.Marshal(index)
 	options, _ := json.Marshal(cfg.PageTransition)
-	shell := `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(cfg.Title) + `</title></head><body><script type="application/json" id="reet-transition">` + string(options) + `</script><script type="application/json" id="reet-pages">` + string(routes) + `</script><script>` + router + `</script></body></html>`
+	boot := "const pages = " + string(routes) + ";\nconst options = " + string(options) + ";\n" + router
+	if err := os.WriteFile(filepath.Join(moduleDir, "router.js"), []byte(boot), 0644); err != nil {
+		return err
+	}
+	shell := `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(cfg.Title) + `</title></head><body><script type="module" src="/_reet/router.js"></script></body></html>`
 	entry := "index.html"
 	if _, ok := directPages["/"]; ok {
 		entry = "reet-spa.html"

@@ -24,7 +24,6 @@ type config struct {
 type transitionConfig struct {
 	Enabled bool   `json:"enabled"`
 	Color   string `json:"color,omitempty"`
-	DelayMs *int32 `json:"delayMs,omitempty"`
 }
 
 const usage = "reet " + currentVersion + "\nreet init [目录] | build | dev [Wrangler 参数] | deploy [Wrangler 参数] | --version"
@@ -68,6 +67,14 @@ func run(args []string) error {
 		}
 		return initialize(dir, os.Stdin)
 	case "build", "dev", "deploy":
+		var initial sourceState
+		if args[0] == "dev" {
+			var err error
+			initial, err = scanSources("src")
+			if err != nil {
+				return err
+			}
+		}
 		if args[0] == "build" && len(args) > 1 {
 			return errors.New(usage)
 		}
@@ -83,6 +90,9 @@ func run(args []string) error {
 		}
 		cmd := exec.Command(exe, append([]string{"pages", args[0], "out"}, args[1:]...)...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if args[0] == "dev" {
+			return runWatching(cmd, initial)
+		}
 		return cmd.Run()
 	default:
 		return errors.New(usage)

@@ -19,7 +19,7 @@ reet dev
 | 命令 | 用途 |
 | --- | --- |
 | `reet build` | 在本地构建静态入口、资源和函数 |
-| `reet dev --port 8788` | 构建后运行 Wrangler 本地服务器，改动 src 后重新运行以构建 |
+| `reet dev --port 8788` | 启动 Wrangler 并递归监听 src/，文件新增、修改、重命名或删除后自动重新构建 |
 | `reet deploy` | 构建后调用 Wrangler 发布，首次使用先配置 Cloudflare 凭据 |
 
 ```text
@@ -40,7 +40,9 @@ functions/            构建生成的手写函数副本和 SSR 模块
 
 ## 页面切换进度条
 
-在 `reet.json` 中添加 `"pageTransition": {"enabled": true, "color": "#2563eb", "delayMs": 300}`，再重新构建。默认关闭；启用后，颜色默认为蓝色，等待时间默认为 300 毫秒。直接打开 SPA 地址时，空白页面顶部会显示进度条。后续切换 hash 路由时保留当前页面，在隐藏的 iframe 内加载目标页面；目标页面触发 load 后再等待指定时间并显示。浏览器后退和前进也使用此流程。快速连续导航会取消前一次切换。
+在 `reet.json` 中添加 `"pageTransition": {"enabled": true, "color": "#2563eb"}`，再重新构建。进度条默认关闭，启用时默认蓝色。首次访问时在空白页显示进度条；后续导航时保持当前页可见。目标 iframe 触发 `load` 时立即显示并移除进度条。旧配置的 `delayMs` 会被忽略。
+
+SPA 入口通过 ES 模块加载 `out/_reet/router.js`。每个 SPA 页面在同一目录中单独生成一个随机命名的 JS 模块，按路由加载。HTMLJ 页面模块引用服务端渲染地址。部署时需一起发布整个 `out/` 目录。
 
 ## HTMLJ
 

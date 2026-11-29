@@ -1,7 +1,5 @@
 (() => {
-  const pages = JSON.parse(document.getElementById("reet-pages").textContent);
   const siteTitle = document.title;
-  const options = JSON.parse(document.getElementById("reet-transition").textContent);
   let visible;
   let pending;
   let renderedURL;
@@ -14,7 +12,7 @@
     if (options.color) bar.style.backgroundColor = options.color;
     document.body.append(bar);
     bar.animate([{transform:"scaleX(.05)"}, {transform:"scaleX(.92)"}],
-      {duration:Math.max(options.delayMs ?? 300, 500), easing:"ease-out", fill:"forwards"});
+      {duration:500, easing:"ease-out", fill:"forwards"});
     return bar;
   }
 
@@ -54,10 +52,7 @@
       transition?.remove();
     };
     if (transition) {
-      frame.contentWindow.addEventListener("load", () => {
-        const timer = setTimeout(reveal, options.delayMs ?? 300);
-        signal.addEventListener("abort", () => clearTimeout(timer), {once:true});
-      }, {once:true});
+      frame.contentWindow.addEventListener("load", reveal, {once:true});
     } else {
       reveal();
       doc.addEventListener("DOMContentLoaded", () => {
@@ -82,8 +77,10 @@
       const split = hash.indexOf("?");
       const pathname = split < 0 ? hash : hash.slice(0, split);
       const route = "/" + decodeURIComponent(pathname).replace(/^\/+|\/+$/g, "");
-      const page = pages[route] ?? pages["/404"];
-      if (!page) throw new Error("404 · 页面不存在");
+      const file = pages[route] ?? pages["/404"];
+      if (!file) throw new Error("404 · 页面不存在");
+      const {default: page} = await import(file);
+      if (request.signal.aborted) return;
       let markup = page.html || "";
       if (page.endpoint) {
         const response = await fetch(page.endpoint + (split < 0 ? location.search : hash.slice(split)), {signal: request.signal});
